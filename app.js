@@ -260,7 +260,7 @@ function normalizeOpenAlex(work, boost = {}) {
 async function fetchQuery(query) {
   const params = new URLSearchParams({
     search: query.search,
-    filter: "from_publication_date:2018-01-01,type:article|preprint|working-paper|review",
+    filter: "from_publication_date:2018-01-01,type:article|preprint|review|report",
     sort: "cited_by_count:desc",
     per_page: "25",
     select:
@@ -345,13 +345,15 @@ async function loadLiveFeed({ force = false } = {}) {
     renderLibrary();
   } catch (err) {
     console.error(err);
-    if (!state.papers.length) {
+    const onlyCurated =
+      state.papers.length > 0 && state.papers.every((p) => p.curated);
+    if (!state.papers.length || onlyCurated) {
       state.papers = CURATED.map((p) => ({ ...p, score: 100 }));
       status.textContent =
         "Live feed unavailable right now — showing curated sample papers. Retry with Refresh.";
       renderLibrary();
     } else {
-      status.textContent = "Refresh failed; keeping the last successful feed.";
+      status.textContent = "Refresh failed; keeping the last successful OpenAlex feed.";
     }
   }
 }

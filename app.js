@@ -362,8 +362,11 @@ function venueIssns(work) {
 }
 
 function isTopJournal(workOrVenue, issns = []) {
-  if (issns.some((issn) => TOP_JOURNAL_ISSNS.includes(issn))) return true;
   const venue = typeof workOrVenue === "string" ? workOrVenue : venueName(workOrVenue);
+  if (/journal of financial stability|journal of corporate finance|journal of housing economics/i.test(venue || "")) {
+    return false;
+  }
+  if (issns.some((issn) => TOP_JOURNAL_ISSNS.includes(issn))) return true;
   return TOP_JOURNAL_NAME_RE.test(venue || "");
 }
 
@@ -854,7 +857,7 @@ function bindUi() {
       chip.classList.add("active");
       state.topic = chip.dataset.topic;
       renderLibrary();
-      document.getElementById("paper-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("library")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   });
 

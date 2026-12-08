@@ -1,4 +1,4 @@
-const CACHE_KEY = "adaptstock-feed-v1";
+const CACHE_KEY = "adaptstock-feed-v2";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const MAILTO = "adaptstock@research.local";
 const OPENALEX = "https://api.openalex.org/works";
@@ -6,28 +6,28 @@ const OPENALEX = "https://api.openalex.org/works";
 const QUERIES = [
   {
     id: "adaptation",
-    search: '"climate adaptation" firm',
+    search: 'firm "climate change adaptation" OR "firms adapt" climate OR "corporate adaptation" climate',
     topicBoost: { extreme: 1, developing: 1 },
   },
   {
     id: "maintenance",
-    search: "maintenance capital climate firm OR depreciation climate risk investment",
-    topicBoost: { maintenance: 3 },
+    search: '"capital stock" climate firm OR maintenance climate depreciation firm OR "capital deepening" heat firm',
+    topicBoost: { maintenance: 4 },
   },
   {
     id: "extreme",
-    search: '"extreme weather" firm investment OR hurricane firm capital adaptation',
-    topicBoost: { extreme: 3, maintenance: 1 },
+    search: '"extreme weather" firms investment OR hurricane firm capital expenditure OR flood firm adaptation investment',
+    topicBoost: { extreme: 4, maintenance: 1 },
   },
   {
     id: "developing",
-    search: "firm-level climate adaptation developing OR enterprise survey temperature firms",
-    topicBoost: { developing: 3 },
+    search: '"enterprise survey" temperature firms OR "firm-level" adaptation climate developing countries',
+    topicBoost: { developing: 4 },
   },
   {
-    id: "macro",
-    search: "climate change firm investment general equilibrium OR climate macro capital stock firms",
-    topicBoost: { macro: 3, maintenance: 1 },
+    id: "physical",
+    search: '"physical climate" firm adaptation OR "climate risk" firm investment capital',
+    topicBoost: { extreme: 2, maintenance: 2 },
   },
 ];
 
@@ -226,23 +226,53 @@ function venueName(work) {
   return work.primary_location?.source?.display_name || work.type?.replaceAll("-", " ") || "OpenAlex record";
 }
 
+function isOnTopic(title, abstract) {
+  const blob = `${title} ${abstract}`;
+  const firm =
+    /\bfirms?\b|\bfirm-level\b|\bcorporate\b|\benterprises?\b|\bcompanies\b|\bbusinesses\b/i.test(
+      blob,
+    );
+  const climate =
+    /\bclimate\b|\btemperature\b|\bheat\b|\bhurricane|\bflood|\bextreme weather|\bstorm|\bsea[- ]level|\bphysical risk\b/i.test(
+      blob,
+    );
+  const adaptation =
+    /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\bself-protection\b|\bcapital (?:deepening|stock|expenditure|formation|investment)\b|\bmaintenance\b|\bdepreciation\b|\breplenish|\bcapex\b|\binvest(?:ment|ing)\b/i.test(
+      blob,
+    );
+  const noise =
+    /\bblockchain\b|\bcapture CO2 from the atmosphere\b|\bare ideas getting harder\b|\bcryptocurrency\b/i.test(
+      blob,
+    );
+  return firm && climate && adaptation && !noise;
+}
+
 function normalizeOpenAlex(work, boost = {}) {
   const abstract = reconstructAbstract(work.abstract_inverted_index);
-  const blob = `${work.display_name || ""} ${abstract}`;
+  const title = work.display_name || "Untitled";
+  const blob = `${title} ${abstract}`;
   const topics = uniqueLabels([
     ...inferTopics(blob),
-    ...Object.keys(boost).filter((k) => boost[k]),
+    ...Object.keys(boost).filter((k) => (boost[k] || 0) > 0 && TOPIC_RULES[k]?.test(blob)),
   ]);
   const year = work.publication_year || 0;
   const cited = work.cited_by_count || 0;
-  const topicScore = Object.entries(boost).reduce((sum, [k, v]) => sum + (topics.includes(k) ? v : 0), 0);
-  const maintBonus = /maintenance|depreciation|capital stock|capital deepening/i.test(blob) ? 8 : 0;
-  const firmBonus = /\bfirms?\b|\bfirm-level\b|\bcorporate\b/i.test(blob) ? 4 : 0;
-  const score = cited * 0.15 + Math.max(0, year - 2018) * 2 + topicScore + maintBonus + firmBonus;
+  const topicScore = Object.entries(boost).reduce(
+    (sum, [k, v]) => sum + (topics.includes(k) ? v : 0),
+    0,
+  );
+  const maintBonus = /maintenance|depreciation|capital stock|capital deepening|pp&e|capex/i.test(blob)
+    ? 12
+    : 0;
+  const adaptBonus = /\badapt(?:ation|ing)?\b/i.test(blob) ? 10 : 0;
+  const firmBonus = /\bfirm-level\b|\bfirms?\b/i.test(title) ? 8 : 3;
+  const recency = Math.max(0, year - 2019) * 6;
+  const citeSoft = Math.log10((cited || 0) + 1) * 2;
+  const score = recency + citeSoft + topicScore + maintBonus + adaptBonus + firmBonus;
 
   return {
     id: work.id,
-    title: work.display_name || "Untitled",
+    title,
     year,
     authors: authorNames(work.authorships),
     venue: venueName(work),
@@ -257,25 +287,34 @@ function normalizeOpenAlex(work, boost = {}) {
   };
 }
 
-async function fetchQuery(query) {
+async function fetchOpenAlexPage({ search, sort }) {
   const params = new URLSearchParams({
-    search: query.search,
-    filter: "from_publication_date:2018-01-01,type:article|preprint|review|report",
-    sort: "cited_by_count:desc",
-    per_page: "25",
+    search,
+    filter: "from_publication_date:2019-01-01,type:article|preprint|review|report",
+    per_page: "50",
     select:
       "id,doi,title,display_name,publication_year,publication_date,primary_location,authorships,abstract_inverted_index,cited_by_count,type,open_access",
     mailto: MAILTO,
   });
+  if (sort) params.set("sort", sort);
   const res = await fetch(`${OPENALEX}?${params.toString()}`);
   if (!res.ok) throw new Error(`OpenAlex ${res.status}`);
-  const json = await res.json();
-  return (json.results || []).map((w) => normalizeOpenAlex(w, query.topicBoost));
+  return res.json();
+}
+
+async function fetchQuery(query) {
+  const [relevant, recent] = await Promise.all([
+    fetchOpenAlexPage({ search: query.search }),
+    fetchOpenAlexPage({ search: query.search, sort: "publication_date:desc" }),
+  ]);
+  const works = [...(relevant.results || []), ...(recent.results || [])];
+  return works.map((w) => normalizeOpenAlex(w, query.topicBoost));
 }
 
 function mergePapers(lists) {
   const map = new Map();
   for (const paper of lists.flat()) {
+    if (!isOnTopic(paper.title, paper.abstract)) continue;
     const prev = map.get(paper.id);
     if (!prev || paper.score > prev.score) {
       map.set(paper.id, {
@@ -288,9 +327,8 @@ function mergePapers(lists) {
     }
   }
   return [...map.values()]
-    .filter((p) => /\bfirm|\bcorporate|\benterprise|\bcompany|\bcompanies\b/i.test(`${p.title} ${p.abstract}`))
-    .sort((a, b) => b.score - a.score || b.year - a.year)
-    .slice(0, 60);
+    .sort((a, b) => b.score - a.score || b.year - a.year || (b.cited || 0) - (a.cited || 0))
+    .slice(0, 80);
 }
 
 function readCache() {

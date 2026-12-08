@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AdaptStock — Firm climate adaptation research desk</title>
+    <meta
+      name="description"
+      content="A living desk of recent papers on firm-level climate adaptation, maintenance capital, data sources, and methods. Auto-updates from OpenAlex for PhD students, professionals, and professors."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650;9..144,700&family=Outfit:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true">
+      <svg class="isolines" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+        <path d="M-40 520 C180 440, 320 610, 520 540 S860 420, 1240 500" />
+        <path d="M-40 470 C200 390, 360 560, 560 490 S900 370, 1240 450" />
+        <path d="M-40 420 C220 340, 400 510, 600 440 S940 320, 1240 400" />
+        <path d="M-40 370 C240 290, 440 460, 640 390 S980 270, 1240 350" />
+        <path d="M-40 320 C260 240, 480 410, 680 340 S1020 220, 1240 300" />
+        <path d="M-40 270 C280 190, 520 360, 720 290 S1060 170, 1240 250" />
+      </svg>
+    </div>
+
+    <header class="site-header">
+      <a class="brand" href="#top">AdaptStock</a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#library">Live library</a>
+        <a href="#spotlight">Maintenance track</a>
+        <a href="#about">About</a>
+        <a class="nav-cta" href="#contribute">Contribute</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <p class="brand-mark">AdaptStock</p>
+        <h1 id="hero-title">Firm adaptation, tracked as it lands.</h1>
+        <p class="lede">
+          A living research desk for final-year PhDs, central bankers, and professors working on
+          firm-level climate adaptation — with abstracts, data sources, and methods pulled in as new work appears.
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#library">Browse live papers</a>
+          <a class="btn ghost" href="#spotlight">Maintenance &amp; capital stock</a>
+        </div>
+      </section>
+
+      <section class="spotlight" id="spotlight" aria-labelledby="spotlight-title">
+        <div class="section-head">
+          <p class="eyebrow">Maintenance track</p>
+          <h2 id="spotlight-title">Capital durability, upkeep, and adaptation</h2>
+          <p class="section-copy">
+            Curated anchor papers on maintenance stock, depreciation under climate risk, and firm capital responses —
+            the core of the AdaptStock lens.
+          </p>
+        </div>
+        <div id="spotlight-list" class="paper-stream"></div>
+      </section>
+
+      <section class="library" id="library" aria-labelledby="library-title">
+        <div class="section-head">
+          <p class="eyebrow">Live library</p>
+          <h2 id="library-title">Recent work on firm climate adaptation</h2>
+          <p class="section-copy">
+            Refreshes automatically from OpenAlex. Abstracts are reconstructed from the public index; data sources and
+            methods are inferred from the abstract text and refined for curated entries.
+          </p>
+        </div>
+
+        <div class="controls">
+          <label class="search-field">
+            <span class="sr-only">Filter papers</span>
+            <input
+              id="search"
+              type="search"
+              placeholder="Filter by title, author, data, method…"
+              autocomplete="off"
+            />
+          </label>
+          <div class="chips" role="group" aria-label="Topic filters">
+            <button type="button" class="chip active" data-topic="all">All</button>
+            <button type="button" class="chip" data-topic="maintenance">Maintenance / capital</button>
+            <button type="button" class="chip" data-topic="extreme">Extreme weather</button>
+            <button type="button" class="chip" data-topic="developing">Developing economies</button>
+            <button type="button" class="chip" data-topic="macro">Macro / general eq.</button>
+          </div>
+          <div class="status-row">
+            <p id="feed-status" class="feed-status" aria-live="polite">Loading live feed…</p>
+            <button type="button" id="refresh" class="btn tiny">Refresh now</button>
+          </div>
+        </div>
+
+        <div id="paper-list" class="paper-stream"></div>
+        <p id="empty-state" class="empty-state hidden">No papers match this filter.</p>
+      </section>
+
+      <section class="about" id="about" aria-labelledby="about-title">
+        <div class="section-head">
+          <p class="eyebrow">About the desk</p>
+          <h2 id="about-title">Built for people already deep in the literature</h2>
+          <p class="section-copy">
+            AdaptStock is a community page for researchers studying how firms adapt to climate risk through capital
+            stock, maintenance, investment, and production choices. The live feed queries OpenAlex on load (and again
+            when the local cache is older than six hours), then scores papers for relevance to firm adaptation.
+          </p>
+          <p class="section-copy">
+            Hosted for PhD candidates finishing chapters on firm adaptation, professionals in money markets and
+            climate macro, and professors advising related work worldwide.
+          </p>
+        </div>
+      </section>
+
+      <section class="contribute" id="contribute" aria-labelledby="contribute-title">
+        <div class="section-head">
+          <p class="eyebrow">Contribute</p>
+          <h2 id="contribute-title">Send a paper into the desk</h2>
+          <p class="section-copy">
+            If you have a working paper or recent publication with a clear abstract, data source, and method —
+            especially on maintenance capital or firm adaptation — open an issue with the citation and a one-line note on data and method.
+          </p>
+          <a
+            class="btn primary"
+            href="https://github.com/AnshulLab/AnshulLab/issues/new?title=AdaptStock%20paper%20suggestion"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Suggest a paper
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>AdaptStock · Living firm-adaptation research desk · Feed via OpenAlex</p>
+      <p class="fineprint">
+        Inferred data/method tags are heuristics for discovery, not peer-reviewed classifications. Always verify against
+        the paper.
+      </p>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

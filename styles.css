@@ -378,6 +378,14 @@ section {
   text-transform: uppercase;
 }
 
+.paper-meta .badge.journal {
+  color: var(--teal-deep);
+}
+
+.paper-meta .badge.code {
+  color: #7a3c12;
+}
+
 .paper h3 {
   margin: 0;
   font-family: var(--serif);
@@ -400,6 +408,38 @@ section {
   margin: 0.45rem 0 0;
   font-size: 0.92rem;
   color: var(--ink-soft);
+}
+
+.affiliations {
+  margin: 0.35rem 0 0;
+  max-width: 58rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.affiliations.muted {
+  font-style: italic;
+}
+
+.aff-label {
+  margin-right: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.tag.code-link {
+  text-decoration: none;
+  border-color: rgba(179, 90, 31, 0.35);
+  background: rgba(179, 90, 31, 0.1);
+  color: #7a3c12;
+}
+
+.tag.code-link:hover {
+  border-color: var(--signal);
 }
 
 .abstract {

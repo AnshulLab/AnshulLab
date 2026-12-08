@@ -73,8 +73,9 @@
           <p class="eyebrow">Live library</p>
           <h2 id="library-title">Recent work on firm climate adaptation</h2>
           <p class="section-copy">
-            Refreshes automatically from OpenAlex. Abstracts are reconstructed from the public index; data sources and
-            methods are inferred from the abstract text and refined for curated entries.
+            Refreshes automatically from OpenAlex, including a dedicated sweep of top economics and finance journals.
+            Abstracts, affiliations, and linked replication packages are shown when OpenAlex indexes them; data and
+            method tags are inferred from abstracts and refined for curated entries.
           </p>
         </div>
 
@@ -84,12 +85,14 @@
             <input
               id="search"
               type="search"
-              placeholder="Filter by title, author, data, method…"
+              placeholder="Filter by title, author, affiliation, data, method…"
               autocomplete="off"
             />
           </label>
           <div class="chips" role="group" aria-label="Topic filters">
             <button type="button" class="chip active" data-topic="all">All</button>
+            <button type="button" class="chip" data-topic="top">Top journals</button>
+            <button type="button" class="chip" data-topic="replication">Has replication</button>
             <button type="button" class="chip" data-topic="maintenance">Maintenance / capital</button>
             <button type="button" class="chip" data-topic="extreme">Extreme weather</button>
             <button type="button" class="chip" data-topic="developing">Developing economies</button>
@@ -112,7 +115,8 @@
           <p class="section-copy">
             AdaptStock is a community page for researchers studying how firms adapt to climate risk through capital
             stock, maintenance, investment, and production choices. The live feed queries OpenAlex on load (and again
-            when the local cache is older than six hours), then scores papers for relevance to firm adaptation.
+            when the local cache is older than six hours), prioritizes AER/QJE/Econometrica/JPE/REStud/JF/JFE/RFS/JFQA
+            and related outlets, and surfaces replication packages when a Zenodo/GitHub/openICPSR-style deposit is linked.
           </p>
           <p class="section-copy">
             Hosted for PhD candidates finishing chapters on firm adaptation, professionals in money markets and

@@ -1,9 +1,59 @@
-const CACHE_KEY = "adaptstock-feed-v3";
+const CACHE_KEY = "adaptstock-feed-v4";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const MAILTO = "adaptstock@research.local";
 const OPENALEX = "https://api.openalex.org/works";
 
+/** Core top economics & finance outlets (ISSN-L / common ISSN forms). */
+const TOP_JOURNAL_ISSNS = [
+  "0002-8282", // AER
+  "1944-7981", // AER (alt)
+  "0033-5533", // QJE
+  "1531-4650", // QJE
+  "0012-9682", // Econometrica
+  "1468-0262", // Econometrica
+  "0022-3808", // JPE
+  "1537-534X", // JPE
+  "0034-6527", // REStud
+  "1467-937X", // REStud
+  "0022-1082", // JF
+  "1540-6261", // JF
+  "0304-405X", // JFE
+  "0893-9454", // RFS
+  "1465-7368", // RFS
+  "1042-9573", // JFI / JFQA sometimes mapped differently
+  "0022-1090", // JFQA
+  "1756-6916", // JFQA
+  "1945-7782", // AEJ: Applied
+  "1945-7731", // AEJ: Macro
+  "1945-7707", // AEJ: Micro
+  "1945-7685", // AEJ: Policy
+  "1945-7693", // AEJ alt
+  "0022-0515", // JEL
+  "1542-4766", // JEP
+  "0898-2937", // J Monetary Economics
+  "0304-3932", // J Monetary Economics alt
+  "0022-1996", // J International Economics
+  "0095-0696", // JEEM
+  "1096-0449", // JEEM
+  "0047-2727", // J Public Economics
+  "0740-624X", // Review of Finance
+  "1572-3097", // Review of Finance
+  "1572-3089", // Review of Finance alt
+];
+
+const TOP_JOURNAL_NAME_RE =
+  /american economic review|quarterly journal of economics|econometrica|journal of political economy|review of economic studies|journal of finance\b|journal of financial economics|review of financial studies|journal of financial and quantitative analysis|american economic journal|journal of economic perspectives|journal of economic literature|journal of monetary economics|journal of international economics|journal of environmental economics and management|journal of public economics|review of finance\b|journal of corporate finance/i;
+
 const QUERIES = [
+  {
+    id: "top-journals",
+    search:
+      '"climate change" firm OR "climate risk" firm OR "climate adaptation" firm OR "extreme weather" firm OR heat firm capital',
+    topicBoost: { extreme: 2, maintenance: 2, macro: 1 },
+    sort: "publication_date:desc",
+    journalFilter: true,
+    looseTopic: true,
+  },
   {
     id: "adaptation",
     search: 'firm "climate change adaptation" OR "corporate adaptation" climate OR "firms adapt" climate',
@@ -18,7 +68,8 @@ const QUERIES = [
   },
   {
     id: "maintenance",
-    search: '"capital deepening" climate firm OR maintenance capital climate firm OR "capital stock" climate depreciation firm',
+    search:
+      '"capital deepening" climate firm OR maintenance capital climate firm OR "capital stock" climate depreciation firm',
     topicBoost: { maintenance: 4 },
     sort: null,
   },
@@ -72,11 +123,17 @@ const METHOD_PATTERNS = [
 ];
 
 const TOPIC_RULES = {
-  maintenance: /maintenance|depreciation|capital stock|capital deepening|capex|pp&e|physical capital|organizational capital|durability|upkeep|replenish/i,
+  maintenance:
+    /maintenance|depreciation|capital stock|capital deepening|capex|pp&e|physical capital|organizational capital|durability|upkeep|replenish/i,
   extreme: /hurricane|extreme weather|flood|storm|disaster|heat shock|wildfire|cyclone/i,
   developing: /developing|low- and middle-income|emerging|enterprise survey|134 countr|world bank/i,
   macro: /general equilibrium|macro|aggregate|growth model|quantitative model|equilibrium/i,
+  top: TOP_JOURNAL_NAME_RE,
+  replication: /./, // applied via flag, not text
 };
+
+const REPLICATION_HOST_RE =
+  /github\.com|zenodo\.org|openicpsr\.org|dataverse|figshare\.com|osf\.io|mendeley\.com\/datasets|harvard\.dataverse|icpsr\.umich|sciencedb|zenodo/i;
 
 const CURATED = [
   {
@@ -84,6 +141,7 @@ const CURATED = [
     title: "Optimal real estate capital durability and localized climate change disaster risk",
     year: 2017,
     authors: ["Devin Michelle Bunten", "Matthew E. Kahn"],
+    affiliations: ["UCLA / USC affiliations (as published)"],
     venue: "Journal of Housing Economics",
     url: "https://doi.org/10.1016/j.jhe.2017.12.001",
     abstract:
@@ -92,40 +150,73 @@ const CURATED = [
     methods: ["Structural urban / real-estate model", "Endogenous maintenance & durability"],
     topics: ["maintenance", "macro"],
     curated: true,
+    topJournal: false,
+    replication: null,
   },
   {
     id: "curated-benincasa-betz-gattini",
     title: "How do firms cope with losses from extreme weather events?",
     year: 2024,
     authors: ["Emanuela Benincasa", "Frank Betz", "Luca Gattini"],
+    affiliations: ["European Investment Bank"],
     venue: "Journal of Corporate Finance",
     url: "https://doi.org/10.1016/j.jcorpfin.2023.102508",
     abstract:
       "Documents investment and financing decisions of firms that experience monetary losses from extreme weather across 41 mostly emerging and developing economies. Weather-loss firms are more likely to invest in long-term assets and integrate climate-friendly measures into production, while also showing higher bank credit needs and leverage — consistent with capital replenishment and adaptation under balance-sheet pressure.",
     data: ["EIB Investment Survey / firm survey", "41-economy sample"],
     methods: ["Firm-level microeconometrics", "Cross-country comparison"],
-    topics: ["extreme", "developing", "maintenance"],
+    topics: ["extreme", "developing", "maintenance", "top"],
     curated: true,
+    topJournal: true,
+    replication: null,
   },
   {
     id: "curated-xiao-heat-capital",
     title: "Labor exposure to climate risk, productivity loss, and capital deepening",
     year: 2026,
     authors: ["Zhanbing Xiao"],
+    affiliations: ["City University of Hong Kong"],
     venue: "Journal of Financial and Quantitative Analysis",
     url: "https://doi.org/10.1017/S0022109026103251",
     abstract:
       "Finds that heat-exposed firms shift toward more capital-intensive production, raising capital expenditures and R&D, acquiring robotics-related human capital, and developing automation technologies. Reduced labor efficiency relative to capital is a mechanism for capital deepening; these responses mitigate heat-induced productivity losses, and markets appear to value adaptation capacity.",
     data: ["Public firm financials", "Labor climate exposure measures"],
     methods: ["Panel fixed effects", "Event / shock design around heat"],
-    topics: ["maintenance", "extreme"],
+    topics: ["maintenance", "extreme", "top"],
     curated: true,
+    topJournal: true,
+    replication: null,
+  },
+  {
+    id: "curated-input-sourcing",
+    title: "Input Sourcing under Climate Risk: Evidence from U.S. Manufacturing Firms",
+    year: 2026,
+    authors: ["Joaquin Blaum", "Federico Esposito", "Sebastian Heise"],
+    affiliations: [
+      "Joaquin Blaum: Boston University",
+      "Federico Esposito: Fordham University",
+      "Sebastian Heise: Federal Reserve Bank of New York",
+    ],
+    venue: "The Review of Economic Studies",
+    url: "https://doi.org/10.1093/restud/rdag031",
+    abstract:
+      "Studies how U.S. manufacturing firms adjust input sourcing when climate risk reshapes supply relationships — a top-journal window into firm adaptation through production networks, with a public replication package.",
+    data: ["U.S. manufacturing microdata", "Climate risk measures"],
+    methods: ["Firm-level empirical design"],
+    topics: ["extreme", "maintenance", "top", "replication"],
+    curated: true,
+    topJournal: true,
+    replication: {
+      label: "Zenodo replication package",
+      url: "https://doi.org/10.5281/zenodo.18510746",
+    },
   },
   {
     id: "curated-mateen-hurricanes",
     title: "Hurricanes, adaptation and capital formation",
     year: 2024,
     authors: ["Haaris Mateen"],
+    affiliations: ["Working paper author affiliation as listed on draft"],
     venue: "Working paper",
     url: "https://haarismat.github.io/haarismateen.com/hm_draft_latest.pdf",
     abstract:
@@ -134,12 +225,15 @@ const CURATED = [
     methods: ["Event study", "Panel fixed effects"],
     topics: ["extreme", "maintenance"],
     curated: true,
+    topJournal: false,
+    replication: null,
   },
   {
     id: "curated-wb-134",
     title: "Firm-Level Climate Change Adaptation: Micro Evidence from 134 Nations",
     year: 2025,
     authors: ["World Bank research team"],
+    affiliations: ["World Bank"],
     venue: "World Bank Policy Research Working Paper",
     url: "https://doi.org/10.1596/1813-9450-11081",
     abstract:
@@ -148,20 +242,8 @@ const CURATED = [
     methods: ["Temperature response functions", "Cross-country micro panel"],
     topics: ["developing", "extreme"],
     curated: true,
-  },
-  {
-    id: "curated-nber-survey-firms",
-    title: "How do firms in developing countries adapt to extreme weather, pollution, and natural disasters?",
-    year: 2024,
-    authors: ["NBER survey chapter authors"],
-    venue: "NBER Working Paper 32848",
-    url: "https://www.nber.org/papers/w32848",
-    abstract:
-      "Surveys the microeconomics literature on firm adaptation in the developing world. Emphasizes expectations, market structure, and firm heterogeneity in self-protection investment; the role of government policy, insurance, and infrastructure; strategic interactions that shape risk exposure; and benchmarks for measuring adaptation at firm, industry, and macro scales.",
-    data: ["Literature synthesis"],
-    methods: ["Literature survey", "Conceptual framework"],
-    topics: ["developing", "macro"],
-    curated: true,
+    topJournal: false,
+    replication: null,
   },
 ];
 
@@ -189,7 +271,8 @@ function uniqueLabels(items) {
   const seen = new Set();
   const out = [];
   for (const item of items) {
-    const key = item.toLowerCase();
+    if (!item) continue;
+    const key = String(item).toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -209,6 +292,7 @@ function inferTags(text, patterns) {
 function inferTopics(text) {
   const topics = [];
   for (const [topic, re] of Object.entries(TOPIC_RULES)) {
+    if (topic === "replication" || topic === "top") continue;
     if (re.test(text || "")) topics.push(topic);
   }
   return topics;
@@ -221,30 +305,94 @@ function authorNames(authorships = []) {
     .filter(Boolean);
 }
 
+function authorAffiliations(authorships = []) {
+  const byAuthor = [];
+  for (const a of authorships.slice(0, 8)) {
+    const name = a?.author?.display_name;
+    if (!name) continue;
+    const insts = uniqueLabels([
+      ...(a.institutions || []).map((i) => i.display_name),
+      ...((a.raw_affiliation_strings || []).length
+        ? a.raw_affiliation_strings
+        : []),
+    ]);
+    if (insts.length) byAuthor.push(`${name}: ${insts.slice(0, 3).join("; ")}`);
+  }
+  if (byAuthor.length) return byAuthor;
+
+  const flat = uniqueLabels(
+    authorships.flatMap((a) => [
+      ...(a.institutions || []).map((i) => i.display_name),
+      ...(a.raw_affiliation_strings || []),
+    ]),
+  );
+  return flat.slice(0, 8);
+}
+
 function workUrl(work) {
-  if (work.doi) return work.doi.startsWith("http") ? work.doi : `https://doi.org/${work.doi.replace(/^https?:\/\/doi\.org\//, "")}`;
+  if (work.doi)
+    return work.doi.startsWith("http")
+      ? work.doi
+      : `https://doi.org/${work.doi.replace(/^https?:\/\/doi\.org\//, "")}`;
   const loc = work.primary_location || {};
   return loc.landing_page_url || loc.pdf_url || work.id || "#";
 }
 
 function venueName(work) {
-  return work.primary_location?.source?.display_name || work.type?.replaceAll("-", " ") || "OpenAlex record";
+  return (
+    work.primary_location?.source?.display_name ||
+    work.type?.replaceAll("-", " ") ||
+    "OpenAlex record"
+  );
 }
 
-function isOnTopic(title, abstract) {
+function venueIssns(work) {
+  const source = work.primary_location?.source || {};
+  return [...(source.issn || []), source.issn_l].filter(Boolean);
+}
+
+function isTopJournal(workOrVenue, issns = []) {
+  if (issns.some((issn) => TOP_JOURNAL_ISSNS.includes(issn))) return true;
+  const venue = typeof workOrVenue === "string" ? workOrVenue : venueName(workOrVenue);
+  return TOP_JOURNAL_NAME_RE.test(venue || "");
+}
+
+function detectReplicationFromWork(work, abstract) {
+  const blob = `${work.display_name || ""} ${abstract || ""}`;
+  const locations = work.locations || [];
+  for (const loc of locations) {
+    const url = loc.landing_page_url || loc.pdf_url || "";
+    const host = loc.source?.display_name || "";
+    if (REPLICATION_HOST_RE.test(`${url} ${host}`)) {
+      return {
+        label: host.includes("GitHub") || /github\.com/i.test(url) ? "Code repository" : "Replication / data deposit",
+        url,
+      };
+    }
+  }
+  if (/replication package|data and code|replication files|online appendix.*code|code availability/i.test(blob)) {
+    return { label: "Mentions replication / code", url: workUrl(work) };
+  }
+  return null;
+}
+
+function isOnTopic(title, abstract, { loose = false } = {}) {
   const blob = `${title} ${abstract}`;
   const firm =
     /\bfirms?\b|\bfirm-level\b|\bcorporate\b|\benterprises?\b|\bcompanies\b|\bbusinesses\b/i.test(
       blob,
     );
   const climate =
-    /\bclimate\b|\btemperature\b|\bheat\b|\bhurricane|\bflood|\bextreme weather|\bstorm|\bsea[- ]level|\bphysical (?:climate )?risk\b/i.test(
+    /\bclimate\b|\btemperature\b|\bheat\b|\bhurricane|\bflood|\bextreme weather|\bstorm|\bsea[- ]level|\bphysical (?:climate )?risk\b|\bcarbon[- ]pricing\b/i.test(
       blob,
     );
-  const adaptation =
-    /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\bself-protection\b|\bcapital (?:deepening|stock|expenditure|formation|investment)\b|\bmaintenance\b|\bdepreciation\b|\breplenish|\bcapex\b/i.test(
-      blob,
-    );
+  const adaptation = loose
+    ? /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\binvest(?:ment|ing)\b|\bcapital\b|\bexposure\b|\brisk\b|\bsupply[- ]chain\b|\bproducti/i.test(
+        blob,
+      )
+    : /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\bself-protection\b|\bcapital (?:deepening|stock|expenditure|formation|investment)\b|\bmaintenance\b|\bdepreciation\b|\breplenish|\bcapex\b/i.test(
+        blob,
+      );
   const noise =
     /\bblockchain\b|\bcapture CO2 from the atmosphere\b|\bare ideas getting harder\b|\bcryptocurrency\b|\bdesign thinking\b|\bcoconut communities\b|\bclean finance economics\b|\benergy access economics\b|\bboard gender diversity\b|\bspice industry\b|\brural alaska\b|\bfiscal policies for development\b/i.test(
       blob,
@@ -259,13 +407,33 @@ function titleKey(title) {
     .trim();
 }
 
-function normalizeOpenAlex(work, boost = {}) {
+function extractTitleFromReplicationDataset(datasetTitle) {
+  const patterns = [
+    /replication package for:?\s*[""](.+?)[""]\s*$/i,
+    /replication package\s*[-–—:]\s*[""]?(.+?)[""]?\s*$/i,
+    /which climate policies reprice carbon-intensive firms\??/i,
+  ];
+  for (const re of patterns) {
+    const m = String(datasetTitle || "").match(re);
+    if (m?.[1]) return m[1].trim();
+    if (m && !m[1] && /which climate policies/i.test(datasetTitle)) {
+      return "Which Climate Policies Reprice Carbon-Intensive Firms?";
+    }
+  }
+  return null;
+}
+
+function normalizeOpenAlex(work, boost = {}, { looseTopic = false } = {}) {
   const abstract = reconstructAbstract(work.abstract_inverted_index);
   const title = work.display_name || "Untitled";
   const blob = `${title} ${abstract}`;
+  const venue = venueName(work);
+  const issns = venueIssns(work);
+  const topJournal = isTopJournal(venue, issns);
   const topics = uniqueLabels([
     ...inferTopics(blob),
-    ...Object.keys(boost).filter((k) => (boost[k] || 0) > 0 && TOPIC_RULES[k]?.test(blob)),
+    ...Object.keys(boost).filter((k) => (boost[k] || 0) > 0 && TOPIC_RULES[k]?.test?.(blob)),
+    ...(topJournal ? ["top"] : []),
   ]);
   const year = work.publication_year || 0;
   const cited = work.cited_by_count || 0;
@@ -278,24 +446,40 @@ function normalizeOpenAlex(work, boost = {}) {
     : 0;
   const adaptBonus = /\badapt(?:ation|ing)?\b/i.test(blob) ? 10 : 0;
   const firmBonus = /\bfirm-level\b|\bfirms?\b/i.test(title) ? 8 : 3;
+  const journalBonus = topJournal ? 18 : 0;
   const recency = Math.max(0, year - 2019) * 6;
   const citeSoft = Math.log10((cited || 0) + 1) * 2;
-  const score = recency + citeSoft + topicScore + maintBonus + adaptBonus + firmBonus;
+  const replication = detectReplicationFromWork(work, abstract);
+  if (replication) topics.push("replication");
+  const replicationBonus = replication ? 14 : 0;
+  const score =
+    recency +
+    citeSoft +
+    topicScore +
+    maintBonus +
+    adaptBonus +
+    firmBonus +
+    journalBonus +
+    replicationBonus;
 
   return {
     id: work.id,
     title,
     year,
     authors: authorNames(work.authorships),
-    venue: venueName(work),
+    affiliations: authorAffiliations(work.authorships),
+    venue,
     url: workUrl(work),
     abstract: abstract || "Abstract not available in OpenAlex for this record.",
     data: inferTags(abstract, DATA_PATTERNS),
     methods: inferTags(abstract, METHOD_PATTERNS),
-    topics,
+    topics: uniqueLabels(topics),
     curated: false,
+    topJournal,
+    replication,
     score,
     cited,
+    _loose: looseTopic,
   };
 }
 
@@ -303,16 +487,26 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchOpenAlexPage({ search, sort }) {
+async function fetchOpenAlexPage({
+  search,
+  sort,
+  extraFilter = "",
+  corpus = null,
+  typeFilter = "article|preprint|review|report",
+}) {
+  const baseFilter = `from_publication_date:2015-01-01,type:${typeFilter}${
+    extraFilter ? `,${extraFilter}` : ""
+  }`;
   const params = new URLSearchParams({
     search,
-    filter: "from_publication_date:2019-01-01,type:article|preprint|review|report",
+    filter: baseFilter,
     per_page: "25",
     select:
-      "id,doi,title,display_name,publication_year,publication_date,primary_location,authorships,abstract_inverted_index,cited_by_count,type,open_access",
+      "id,doi,title,display_name,publication_year,publication_date,primary_location,locations,authorships,abstract_inverted_index,cited_by_count,type,open_access",
     mailto: MAILTO,
   });
   if (sort) params.set("sort", sort);
+  if (corpus) params.set("corpus", corpus);
 
   let lastError = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -320,14 +514,43 @@ async function fetchOpenAlexPage({ search, sort }) {
     if (res.ok) return res.json();
     lastError = new Error(`OpenAlex ${res.status}`);
     if (res.status !== 429 && res.status < 500) break;
-    await sleep(600 * (attempt + 1) ** 2);
+    await sleep(700 * (attempt + 1) ** 2);
   }
   throw lastError || new Error("OpenAlex request failed");
 }
 
 async function fetchQuery(query) {
-  const json = await fetchOpenAlexPage({ search: query.search, sort: query.sort });
-  return (json.results || []).map((w) => normalizeOpenAlex(w, query.topicBoost));
+  const extraFilter = query.journalFilter
+    ? `primary_location.source.issn:${TOP_JOURNAL_ISSNS.join("|")}`
+    : "";
+  const json = await fetchOpenAlexPage({
+    search: query.search,
+    sort: query.sort,
+    extraFilter,
+  });
+  return (json.results || []).map((w) =>
+    normalizeOpenAlex(w, query.topicBoost, { looseTopic: Boolean(query.looseTopic) }),
+  );
+}
+
+async function fetchReplicationPackages() {
+  const json = await fetchOpenAlexPage({
+    search: '"replication package" climate firm OR "replication package" climate corporate',
+    sort: "publication_date:desc",
+    typeFilter: "dataset",
+    corpus: "all",
+  });
+  const map = new Map();
+  for (const w of json.results || []) {
+    const paperTitle = extractTitleFromReplicationDataset(w.display_name || "");
+    if (!paperTitle) continue;
+    map.set(titleKey(paperTitle), {
+      label: "Replication package",
+      url: workUrl(w),
+      paperTitle,
+    });
+  }
+  return map;
 }
 
 async function fetchAllQueries() {
@@ -338,32 +561,64 @@ async function fetchAllQueries() {
     } catch (err) {
       console.warn(`Query ${query.id} failed`, err);
     }
-    await sleep(220);
+    await sleep(250);
   }
-  return batches;
+  let replicationIndex = new Map();
+  try {
+    replicationIndex = await fetchReplicationPackages();
+  } catch (err) {
+    console.warn("Replication package index failed", err);
+  }
+  return { batches, replicationIndex };
 }
 
-function mergePapers(lists) {
+function attachReplication(paper, replicationIndex) {
+  if (paper.replication?.url && !/mentions replication/i.test(paper.replication.label || "")) {
+    return {
+      ...paper,
+      topics: uniqueLabels([...(paper.topics || []), "replication"]),
+    };
+  }
+  const hit = replicationIndex.get(titleKey(paper.title));
+  if (!hit) return paper;
+  return {
+    ...paper,
+    replication: { label: hit.label, url: hit.url },
+    topics: uniqueLabels([...(paper.topics || []), "replication"]),
+    score: (paper.score || 0) + 14,
+  };
+}
+
+function mergePapers(lists, replicationIndex) {
   const curatedTitles = new Set(CURATED.map((p) => titleKey(p.title)));
   const map = new Map();
   for (const paper of lists.flat()) {
-    if (!isOnTopic(paper.title, paper.abstract)) continue;
+    const loose = Boolean(paper._loose) || paper.topJournal;
+    if (!isOnTopic(paper.title, paper.abstract, { loose })) continue;
     const key = titleKey(paper.title);
     if (curatedTitles.has(key)) continue;
+    const enriched = attachReplication(paper, replicationIndex);
     const prev = map.get(key);
-    if (!prev || paper.score > prev.score) {
+    if (!prev || enriched.score > prev.score) {
       map.set(key, {
-        ...paper,
-        topics: uniqueLabels([...(prev?.topics || []), ...(paper.topics || [])]),
-        data: uniqueLabels([...(prev?.data || []), ...(paper.data || [])]),
-        methods: uniqueLabels([...(prev?.methods || []), ...(paper.methods || [])]),
-        score: Math.max(prev?.score || 0, paper.score || 0),
+        ...enriched,
+        topics: uniqueLabels([...(prev?.topics || []), ...(enriched.topics || [])]),
+        data: uniqueLabels([...(prev?.data || []), ...(enriched.data || [])]),
+        methods: uniqueLabels([...(prev?.methods || []), ...(enriched.methods || [])]),
+        affiliations: uniqueLabels([
+          ...(prev?.affiliations || []),
+          ...(enriched.affiliations || []),
+        ]).slice(0, 10),
+        replication: enriched.replication || prev?.replication || null,
+        topJournal: Boolean(enriched.topJournal || prev?.topJournal),
+        score: Math.max(prev?.score || 0, enriched.score || 0),
       });
     }
   }
   return [...map.values()]
+    .map(({ _loose, ...rest }) => rest)
     .sort((a, b) => b.score - a.score || b.year - a.year || (b.cited || 0) - (a.cited || 0))
-    .slice(0, 60);
+    .slice(0, 70);
 }
 
 function readCache() {
@@ -405,16 +660,18 @@ async function loadLiveFeed({ force = false } = {}) {
 
   status.textContent = "Refreshing live feed from OpenAlex…";
   try {
-    const batches = await fetchAllQueries();
-    const papers = mergePapers(batches);
+    const { batches, replicationIndex } = await fetchAllQueries();
+    const papers = mergePapers(batches, replicationIndex);
     if (!papers.length) throw new Error("Empty feed");
     state.papers = papers;
     writeCache(papers);
     const now = new Date();
+    const topN = papers.filter((p) => p.topJournal).length;
+    const repN = papers.filter((p) => p.replication).length;
     status.textContent = `Updated ${now.toLocaleString(undefined, {
       dateStyle: "medium",
       timeStyle: "short",
-    })} · ${papers.length} papers from OpenAlex`;
+    })} · ${papers.length} papers (${topN} top-journal · ${repN} with replication link)`;
     renderLibrary();
   } catch (err) {
     console.error(err);
@@ -453,18 +710,30 @@ function escapeHtml(str) {
 }
 
 function paperTemplate(paper, { forceOpen = false } = {}) {
-  const hasAbstract = Boolean(paper.abstract && paper.abstract !== "Abstract not available in OpenAlex for this record.");
+  const hasAbstract = Boolean(
+    paper.abstract && paper.abstract !== "Abstract not available in OpenAlex for this record.",
+  );
   const collapsed = !forceOpen && hasAbstract;
+  const affiliations = (paper.affiliations || []).slice(0, 6);
   return `
     <article class="paper" data-id="${escapeHtml(paper.id)}">
       <div class="paper-meta">
-        ${paper.curated ? `<span class="badge">Curated</span>` : `<span>${escapeHtml(String(paper.year || "n.d."))}</span>`}
-        ${paper.curated ? `<span>${escapeHtml(String(paper.year || "n.d."))}</span>` : ""}
+        ${paper.curated ? `<span class="badge">Curated</span>` : ""}
+        ${paper.topJournal ? `<span class="badge journal">Top journal</span>` : ""}
+        ${paper.replication ? `<span class="badge code">Replication</span>` : ""}
+        <span>${escapeHtml(String(paper.year || "n.d."))}</span>
         <span>${escapeHtml(paper.venue || "")}</span>
         ${paper.cited ? `<span>${paper.cited} cites</span>` : ""}
       </div>
       <h3><a href="${escapeHtml(paper.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(paper.title)}</a></h3>
       <p class="authors">${escapeHtml(formatAuthors(paper.authors))}</p>
+      ${
+        affiliations.length
+          ? `<p class="affiliations"><span class="aff-label">Affiliations</span> ${escapeHtml(
+              affiliations.join(" · "),
+            )}</p>`
+          : `<p class="affiliations muted">Affiliations not listed in OpenAlex</p>`
+      }
       <p class="abstract ${collapsed ? "collapsed" : ""}">${escapeHtml(paper.abstract)}</p>
       ${
         hasAbstract
@@ -476,22 +745,39 @@ function paperTemplate(paper, { forceOpen = false } = {}) {
       <div class="tags">
         ${tagRow("Data", paper.data, "")}
         ${tagRow("Method", paper.methods, "method")}
+        ${
+          paper.replication
+            ? `<div class="tag-row"><span class="tag-label">Code</span><a class="tag code-link" href="${escapeHtml(
+                paper.replication.url,
+              )}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                paper.replication.label || "Replication package",
+              )}</a></div>`
+            : `<div class="tag-row"><span class="tag-label">Code</span><span class="tag muted">No package linked in OpenAlex</span></div>`
+        }
       </div>
     </article>
   `;
 }
 
 function matchesFilters(paper) {
-  if (state.topic !== "all" && !(paper.topics || []).includes(state.topic)) return false;
+  if (state.topic === "top") {
+    if (!paper.topJournal && !(paper.topics || []).includes("top")) return false;
+  } else if (state.topic === "replication") {
+    if (!paper.replication && !(paper.topics || []).includes("replication")) return false;
+  } else if (state.topic !== "all" && !(paper.topics || []).includes(state.topic)) {
+    return false;
+  }
   const q = state.query.trim().toLowerCase();
   if (!q) return true;
   const hay = [
     paper.title,
     formatAuthors(paper.authors),
+    ...(paper.affiliations || []),
     paper.venue,
     paper.abstract,
     ...(paper.data || []),
     ...(paper.methods || []),
+    paper.replication?.label || "",
   ]
     .join(" ")
     .toLowerCase();

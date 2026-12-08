@@ -1,4 +1,4 @@
-const CACHE_KEY = "adaptstock-feed-v2";
+const CACHE_KEY = "adaptstock-feed-v3";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const MAILTO = "adaptstock@research.local";
 const OPENALEX = "https://api.openalex.org/works";
@@ -6,28 +6,33 @@ const OPENALEX = "https://api.openalex.org/works";
 const QUERIES = [
   {
     id: "adaptation",
-    search: 'firm "climate change adaptation" OR "firms adapt" climate OR "corporate adaptation" climate',
+    search: 'firm "climate change adaptation" OR "corporate adaptation" climate OR "firms adapt" climate',
     topicBoost: { extreme: 1, developing: 1 },
+    sort: null,
+  },
+  {
+    id: "adaptation-recent",
+    search: '"firm-level" climate adaptation OR "firm adaptation" climate',
+    topicBoost: { developing: 2, extreme: 1 },
+    sort: "publication_date:desc",
   },
   {
     id: "maintenance",
-    search: '"capital stock" climate firm OR maintenance climate depreciation firm OR "capital deepening" heat firm',
+    search: '"capital deepening" climate firm OR maintenance capital climate firm OR "capital stock" climate depreciation firm',
     topicBoost: { maintenance: 4 },
+    sort: null,
   },
   {
     id: "extreme",
-    search: '"extreme weather" firms investment OR hurricane firm capital expenditure OR flood firm adaptation investment',
+    search: '"extreme weather" firm investment OR hurricane firm capital OR flood firm resilience investment',
     topicBoost: { extreme: 4, maintenance: 1 },
+    sort: "publication_date:desc",
   },
   {
     id: "developing",
-    search: '"enterprise survey" temperature firms OR "firm-level" adaptation climate developing countries',
+    search: '"enterprise survey" climate firms OR "firm-level adaptation" developing',
     topicBoost: { developing: 4 },
-  },
-  {
-    id: "physical",
-    search: '"physical climate" firm adaptation OR "climate risk" firm investment capital',
-    topicBoost: { extreme: 2, maintenance: 2 },
+    sort: null,
   },
 ];
 
@@ -233,18 +238,25 @@ function isOnTopic(title, abstract) {
       blob,
     );
   const climate =
-    /\bclimate\b|\btemperature\b|\bheat\b|\bhurricane|\bflood|\bextreme weather|\bstorm|\bsea[- ]level|\bphysical risk\b/i.test(
+    /\bclimate\b|\btemperature\b|\bheat\b|\bhurricane|\bflood|\bextreme weather|\bstorm|\bsea[- ]level|\bphysical (?:climate )?risk\b/i.test(
       blob,
     );
   const adaptation =
-    /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\bself-protection\b|\bcapital (?:deepening|stock|expenditure|formation|investment)\b|\bmaintenance\b|\bdepreciation\b|\breplenish|\bcapex\b|\binvest(?:ment|ing)\b/i.test(
+    /\badapt(?:ation|ing|ive)?\b|\bresilien|\bcoping\b|\bself-protection\b|\bcapital (?:deepening|stock|expenditure|formation|investment)\b|\bmaintenance\b|\bdepreciation\b|\breplenish|\bcapex\b/i.test(
       blob,
     );
   const noise =
-    /\bblockchain\b|\bcapture CO2 from the atmosphere\b|\bare ideas getting harder\b|\bcryptocurrency\b/i.test(
+    /\bblockchain\b|\bcapture CO2 from the atmosphere\b|\bare ideas getting harder\b|\bcryptocurrency\b|\bdesign thinking\b|\bcoconut communities\b|\bclean finance economics\b|\benergy access economics\b|\bboard gender diversity\b|\bspice industry\b|\brural alaska\b|\bfiscal policies for development\b/i.test(
       blob,
     );
   return firm && climate && adaptation && !noise;
+}
+
+function titleKey(title) {
+  return String(title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function normalizeOpenAlex(work, boost = {}) {
@@ -287,37 +299,60 @@ function normalizeOpenAlex(work, boost = {}) {
   };
 }
 
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function fetchOpenAlexPage({ search, sort }) {
   const params = new URLSearchParams({
     search,
     filter: "from_publication_date:2019-01-01,type:article|preprint|review|report",
-    per_page: "50",
+    per_page: "25",
     select:
       "id,doi,title,display_name,publication_year,publication_date,primary_location,authorships,abstract_inverted_index,cited_by_count,type,open_access",
     mailto: MAILTO,
   });
   if (sort) params.set("sort", sort);
-  const res = await fetch(`${OPENALEX}?${params.toString()}`);
-  if (!res.ok) throw new Error(`OpenAlex ${res.status}`);
-  return res.json();
+
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const res = await fetch(`${OPENALEX}?${params.toString()}`);
+    if (res.ok) return res.json();
+    lastError = new Error(`OpenAlex ${res.status}`);
+    if (res.status !== 429 && res.status < 500) break;
+    await sleep(600 * (attempt + 1) ** 2);
+  }
+  throw lastError || new Error("OpenAlex request failed");
 }
 
 async function fetchQuery(query) {
-  const [relevant, recent] = await Promise.all([
-    fetchOpenAlexPage({ search: query.search }),
-    fetchOpenAlexPage({ search: query.search, sort: "publication_date:desc" }),
-  ]);
-  const works = [...(relevant.results || []), ...(recent.results || [])];
-  return works.map((w) => normalizeOpenAlex(w, query.topicBoost));
+  const json = await fetchOpenAlexPage({ search: query.search, sort: query.sort });
+  return (json.results || []).map((w) => normalizeOpenAlex(w, query.topicBoost));
+}
+
+async function fetchAllQueries() {
+  const batches = [];
+  for (const query of QUERIES) {
+    try {
+      batches.push(await fetchQuery(query));
+    } catch (err) {
+      console.warn(`Query ${query.id} failed`, err);
+    }
+    await sleep(220);
+  }
+  return batches;
 }
 
 function mergePapers(lists) {
+  const curatedTitles = new Set(CURATED.map((p) => titleKey(p.title)));
   const map = new Map();
   for (const paper of lists.flat()) {
     if (!isOnTopic(paper.title, paper.abstract)) continue;
-    const prev = map.get(paper.id);
+    const key = titleKey(paper.title);
+    if (curatedTitles.has(key)) continue;
+    const prev = map.get(key);
     if (!prev || paper.score > prev.score) {
-      map.set(paper.id, {
+      map.set(key, {
         ...paper,
         topics: uniqueLabels([...(prev?.topics || []), ...(paper.topics || [])]),
         data: uniqueLabels([...(prev?.data || []), ...(paper.data || [])]),
@@ -328,7 +363,7 @@ function mergePapers(lists) {
   }
   return [...map.values()]
     .sort((a, b) => b.score - a.score || b.year - a.year || (b.cited || 0) - (a.cited || 0))
-    .slice(0, 80);
+    .slice(0, 60);
 }
 
 function readCache() {
@@ -370,7 +405,7 @@ async function loadLiveFeed({ force = false } = {}) {
 
   status.textContent = "Refreshing live feed from OpenAlex…";
   try {
-    const batches = await Promise.all(QUERIES.map((q) => fetchQuery(q)));
+    const batches = await fetchAllQueries();
     const papers = mergePapers(batches);
     if (!papers.length) throw new Error("Empty feed");
     state.papers = papers;
